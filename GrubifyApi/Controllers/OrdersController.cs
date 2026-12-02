@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using GrubifyApi.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
@@ -15,24 +17,26 @@ namespace GrubifyApi.Controllers
         // Version detection based on environment or Docker image tag
         private readonly bool _isV2Version;
         private readonly bool _enableV2StandardPayments;
-        private readonly IConfiguration? _configuration;
+        private readonly IConfiguration _configuration;
+        private readonly HttpClient _httpClient;
         
-        public OrdersController(IConfiguration? configuration = null)
+        public OrdersController(IConfiguration configuration, IHttpClientFactory httpClientFactory)
         {
             _configuration = configuration;
+            _httpClient = httpClientFactory.CreateClient();
 
             // Detect version from environment variable (set in Docker builds)
             var version = Environment.GetEnvironmentVariable("API_VERSION") ?? "v1";
             _isV2Version = version.ToLower() == "v2";
             _enableV2StandardPayments =
-                bool.TryParse(configuration?["FeatureFlags:EnableV2StandardPayments"], out var enabled) && enabled;
+                bool.TryParse(configuration["FeatureFlags:EnableV2StandardPayments"], out var enabled) && enabled;
             
             Console.WriteLine($"OrdersController initialized with version: {version}");
         }
 
-        private PaymentResult ProcessPayment(string paymentMethod)
+        private async Task<PaymentResult> ProcessPaymentAsync(PlaceOrderRequest request)
         {
-            if (paymentMethod == "grubify-pay")
+            if (request.PaymentMethod == "grubify-pay")
             {
                 var gatewayUrl = GetGrubifyPayGatewayUrl();
 
@@ -50,24 +54,81 @@ namespace GrubifyApi.Controllers
             {
                 if (!_enableV2StandardPayments)
                 {
-                    var stagingGatewayUrl = GetPaymentGatewayUrlV2Staging();
-                    Console.WriteLine($"V2: Attempting payment processing with gateway: {stagingGatewayUrl}");
-
                     return new PaymentResult
                     {
                         Success = false,
-                        ErrorMessage = "Connection to payment gateway timed out"
+                        ErrorMessage = "V2 standard payments are disabled"
                     };
                 }
 
                 var gatewayUrl = GetPaymentGatewayUrlV2();
-                Console.WriteLine($"V2: Attempting payment processing with gateway: {gatewayUrl}");
-
-                return new PaymentResult
+                if (!Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri))
                 {
-                    Success = true,
-                    ErrorMessage = string.Empty
-                };
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "V2 payment gateway URL is not configured"
+                    };
+                }
+
+                try
+                {
+                    var amount = request.Items.Sum(item => item.FoodItem.Price * item.Quantity);
+                    using var response = await _httpClient.PostAsJsonAsync(gatewayUri, new
+                    {
+                        paymentMethod = request.PaymentMethod,
+                        amount
+                    });
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return new PaymentResult
+                        {
+                            Success = false,
+                            ErrorMessage = $"Payment gateway returned HTTP {(int)response.StatusCode}"
+                        };
+                    }
+
+                    var gatewayResult = await response.Content.ReadFromJsonAsync<PaymentGatewayResponse>();
+                    if (gatewayResult?.Success != true)
+                    {
+                        return new PaymentResult
+                        {
+                            Success = false,
+                            ErrorMessage = "Payment gateway did not confirm payment"
+                        };
+                    }
+
+                    Console.WriteLine($"V2: Payment confirmed by gateway: {gatewayUri}");
+                    return new PaymentResult { Success = true };
+                }
+                catch (HttpRequestException exception)
+                {
+                    Console.WriteLine($"V2 payment gateway request failed: {exception.Message}");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway request failed"
+                    };
+                }
+                catch (TaskCanceledException)
+                {
+                    Console.WriteLine("V2 payment gateway request timed out");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway request timed out"
+                    };
+                }
+                catch (JsonException exception)
+                {
+                    Console.WriteLine($"V2 payment gateway returned an invalid response: {exception.Message}");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway returned an invalid response"
+                    };
+                }
             }
             else
             {
@@ -93,13 +154,7 @@ namespace GrubifyApi.Controllers
         
         private string GetPaymentGatewayUrlV2()
         {
-            return _configuration?["PaymentGateway:V2Url"]
-                ?? "https://payment-gateway-prod.grubify.com/v2/process";
-        }
-
-        private string GetPaymentGatewayUrlV2Staging()
-        {
-            return "https://payment-gateway-staging.internal.com/v1/process";
+            return _configuration["PaymentGateway:V2Url"] ?? string.Empty;
         }
 
         private string GetGrubifyPayGatewayUrl()
@@ -109,7 +164,7 @@ namespace GrubifyApi.Controllers
         }
 
         [HttpPost]
-        public ActionResult<Order> PlaceOrder([FromBody] PlaceOrderRequest request)
+        public async Task<ActionResult<Order>> PlaceOrder([FromBody] PlaceOrderRequest request)
         {
             Console.WriteLine($"PlaceOrder called - Version: {(_isV2Version ? "v2" : "v1")}");
             
@@ -120,7 +175,7 @@ namespace GrubifyApi.Controllers
             }
 
             // Process payment through gateway
-            var paymentResult = ProcessPayment(request.PaymentMethod);
+            var paymentResult = await ProcessPaymentAsync(request);
             if (!paymentResult.Success)
             {
                 Console.WriteLine($"Payment processing failed in {(_isV2Version ? "v2" : "v1")} for payment method '{request.PaymentMethod}': {paymentResult.ErrorMessage}");
@@ -160,7 +215,7 @@ namespace GrubifyApi.Controllers
             Orders.Add(order);
 
             // Simulate order status updates after placement
-            Task.Run(async () =>
+            _ = Task.Run(async () =>
             {
                 await Task.Delay(30000); // 30 seconds
                 order.Status = OrderStatus.Confirmed;
@@ -277,5 +332,10 @@ namespace GrubifyApi.Controllers
     {
         public bool Success { get; set; }
         public string ErrorMessage { get; set; } = string.Empty;
+    }
+
+    internal sealed class PaymentGatewayResponse
+    {
+        public bool Success { get; set; }
     }
 }
