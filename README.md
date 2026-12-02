@@ -96,16 +96,16 @@ The script is idempotent and can be re-run at any time.
 
 ## 🔥 SRE Scenarios
 
-Both failures are real bugs in the app, triggered from the UI.
+These scenarios illustrate application failures triggered from the UI; the memory leak has since been fixed.
 
 | Scenario | How to trigger | What happens |
 |---|---|---|
-| **Memory leak** | Click **Hot Deals** in the top bar and leave the page open | The page refreshes deals every 3 seconds. Each refresh renders promo banners into a cache that is never evicted, so memory climbs about 47 MB per refresh. After about a minute `/api/deals` returns HTTP 500 (`OutOfMemoryException`), then the whole API starts failing and the container restarts. |
+| **Memory leak (fixed)** | Click **Hot Deals** in the top bar and leave the page open | The page refreshes deals every 3 seconds. Promo banners are now rendered once per deal and kept in a cache with one entry per deal, so repeated refreshes no longer grow retained memory. |
 | **Payment failures** | Add items to the cart, check out and choose **Grubify Pay** | Grubify Pay was shipped pointing at a staging payment gateway, so every order returns HTTP 500 (`PAYMENT_ERROR`). Other payment methods keep working. |
 
 Within a few minutes of the 5xx errors, `alert-grubify-api-http-5xx` fires. The SRE Agent then picks up the incident, follows the runbook, finds the faulty code in the repository and creates a GitHub issue with the root cause, evidence and remediation. Follow the investigation at [sre.azure.com](https://sre.azure.com).
 
-To recover from the memory leak, close the Hot Deals page; the container restarts and returns to normal. The agent may also restart the revision as a mitigation.
+The Hot Deals cache is bounded to one banner per deal, preventing the former memory leak during repeated polling.
 
 ## 🧹 Clean Up
 
