@@ -26,7 +26,9 @@ namespace GrubifyApi.Controllers
         };
 
         // Rendered promo banners are cached so the live Hot Deals feed stays fast
-        private static readonly ConcurrentDictionary<string, List<byte[]>> PromoBannerCache = new();
+        private static readonly ConcurrentDictionary<int, Lazy<byte[][]>> PromoBannerCache = new();
+
+        internal static int CachedPromoBannerCount => PromoBannerCache.Count;
 
         [HttpGet]
         public ActionResult<IEnumerable<Deal>> GetHotDeals()
@@ -38,9 +40,11 @@ namespace GrubifyApi.Controllers
             foreach (var (foodItemId, discountPercent, headline) in HotDeals)
             {
                 var foodItem = FoodItemsController.FoodItems.First(f => f.Id == foodItemId);
-                var cacheKey = $"deal-{foodItemId}-{now.Ticks}";
-                var banner = PromoBannerCache.GetOrAdd(cacheKey, _ => new List<byte[]>(BannerHeight));
-                RenderPromoBanner(banner, foodItemId, discountPercent);
+                _ = PromoBannerCache.GetOrAdd(
+                    foodItemId,
+                    id => new Lazy<byte[][]>(
+                        () => RenderPromoBanner(id, discountPercent),
+                        LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
                 deals.Add(new Deal
                 {
@@ -57,16 +61,19 @@ namespace GrubifyApi.Controllers
             return Ok(deals);
         }
 
-        // Streams the banner into the cache one scanline at a time
-        private static void RenderPromoBanner(List<byte[]> banner, int foodItemId, int discountPercent)
+        // Creates each cached banner one scanline at a time
+        private static byte[][] RenderPromoBanner(int foodItemId, int discountPercent)
         {
             var fill = (byte)(foodItemId * 31 + discountPercent);
+            var banner = new byte[BannerHeight][];
             for (var y = 0; y < BannerHeight; y++)
             {
                 var row = new byte[RowSizeBytes];
                 row.AsSpan().Fill(fill);
-                banner.Add(row);
+                banner[y] = row;
             }
+
+            return banner;
         }
     }
 }
