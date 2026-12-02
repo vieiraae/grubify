@@ -40,7 +40,7 @@ namespace GrubifyApi.Controllers
             {
                 var newItem = new CartItem
                 {
-                    Id = cart.Items.Count + 1,
+                    Id = cart.AllocateNextItemId(),
                     FoodItemId = request.FoodItemId,
                     FoodItem = GetFoodItemById(request.FoodItemId),
                     Quantity = request.Quantity,

@@ -11,6 +11,8 @@ namespace GrubifyApi.Models
 
     public class Cart
     {
+        private int _nextItemId = 1;
+
         public int Id { get; set; }
         public string UserId { get; set; } = string.Empty;
         public List<CartItem> Items { get; set; } = new List<CartItem>();
@@ -18,5 +20,15 @@ namespace GrubifyApi.Models
         public decimal Tax => SubTotal * 0.08m; // 8% tax
         public decimal DeliveryFee { get; set; } = 2.99m;
         public decimal Total => SubTotal + Tax + DeliveryFee;
+
+        internal int AllocateNextItemId()
+        {
+            if (Items.Count > 0)
+            {
+                _nextItemId = Math.Max(_nextItemId, Items.Max(item => item.Id) + 1);
+            }
+
+            return _nextItemId++;
+        }
     }
 }
