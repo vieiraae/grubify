@@ -98,6 +98,7 @@ const CheckoutPage: React.FC = () => {
         restaurantId: cart.items[0]?.foodItem.restaurantId || 1,
         items: cart.items,
         deliveryAddress: `${deliveryInfo.address}, ${deliveryInfo.city}, ${deliveryInfo.zipCode}`,
+        customerPhone: deliveryInfo.phone,
         paymentMethod,
         specialInstructions: deliveryInfo.instructions,
       };
