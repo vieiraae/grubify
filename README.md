@@ -42,6 +42,10 @@ Docker is **not** required on your machine. Both services are configured with `d
 
 The light/dark theme toggle is controlled by `REACT_APP_THEME_TOGGLE_ENABLED` and is disabled by default. Enable `themeToggleEnabled` only in the owner's preview deployment. The success signal is that the owner can switch the page palette between light and dark modes.
 
+### Cart item quantity validation
+
+The API rejects nonpositive quantities on cart item updates. Updates with quantity `0` or less return HTTP 400 without changing the cart, while positive quantities still update it.
+
 ### V2 standard payment preview
 
 V2 standard payment processing is controlled by `FeatureFlags:EnableV2StandardPayments` and is disabled by default. Enable it only in the owner's preview deployment. The production endpoint is configured by `PaymentGateway:V2Url`. The API recalculates item prices from its catalog and sends the checkout subtotal, tax, and delivery fee to the gateway. An order is created only after the gateway returns a successful HTTP response with `success: true`; declines, timeouts, and invalid responses continue to return `PAYMENT_ERROR`.

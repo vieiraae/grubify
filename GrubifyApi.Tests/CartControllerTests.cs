@@ -94,6 +94,47 @@ public class CartControllerTests
         Assert.Equal(2, item.Quantity);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void UpdateCartItemRejectsNonpositiveQuantityWithoutChangingCart(int quantity)
+    {
+        var userId = Guid.NewGuid().ToString();
+        var controller = new CartController();
+        var item = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
+        {
+            FoodItemId = 1,
+            Quantity = 2
+        })).Items.Single();
+
+        var result = controller.UpdateCartItem(userId, item.Id, new UpdateCartItemRequest
+        {
+            Quantity = quantity
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(2, GetCart(controller.GetCart(userId)).Items.Single().Quantity);
+    }
+
+    [Fact]
+    public void UpdateCartItemAcceptsPositiveQuantity()
+    {
+        var userId = Guid.NewGuid().ToString();
+        var controller = new CartController();
+        var item = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
+        {
+            FoodItemId = 1,
+            Quantity = 2
+        })).Items.Single();
+
+        var result = controller.UpdateCartItem(userId, item.Id, new UpdateCartItemRequest
+        {
+            Quantity = 5
+        });
+
+        Assert.Equal(5, GetCart(result).Items.Single().Quantity);
+    }
+
     private static Cart GetCart(ActionResult<Cart> result)
     {
         var response = Assert.IsType<OkObjectResult>(result.Result);

@@ -79,6 +79,11 @@ namespace GrubifyApi.Controllers
                 return NotFound("Item not found in cart");
             }
 
+            if (request.Quantity < 1)
+            {
+                return BadRequest("Quantity must be at least 1.");
+            }
+
             item.Quantity = request.Quantity;
             item.SpecialInstructions = request.SpecialInstructions;
 
