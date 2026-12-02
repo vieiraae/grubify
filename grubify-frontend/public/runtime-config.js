@@ -1,0 +1,3 @@
+window.grubifyConfig = {
+  themeToggleEnabled: false,
+};

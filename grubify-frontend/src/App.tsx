@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -14,50 +14,74 @@ import OrderTrackingPage from './pages/OrderTrackingPage';
 import DealsPage from './pages/DealsPage';
 import './App.css';
 
-const theme = createTheme({
-  palette: {
-    primary: {
-      main: '#FF6B35', // Orange
-      light: '#FF8A65',
-      dark: '#E65100',
-    },
-    secondary: {
-      main: '#4CAF50', // Green
-      light: '#81C784',
-      dark: '#388E3C',
-    },
-    background: {
-      default: '#F5F5F5',
-      paper: '#FFFFFF',
-    },
-  },
-  typography: {
-    fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
-    h1: {
-      fontSize: '3rem',
-      fontWeight: 700,
-    },
-    h2: {
-      fontSize: '2.5rem',
-      fontWeight: 600,
-    },
-    h3: {
-      fontSize: '2rem',
-      fontWeight: 600,
-    },
-  },
-  shape: {
-    borderRadius: 12,
-  },
-});
-
 function App() {
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
+  const themeToggleEnabled =
+    process.env.REACT_APP_THEME_TOGGLE_ENABLED === 'true' ||
+    window.grubifyConfig?.themeToggleEnabled === true;
+
+  const theme = useMemo(
+    () =>
+      createTheme({
+        palette: {
+          mode: themeMode,
+          primary: {
+            main: '#FF6B35',
+            light: '#FF8A65',
+            dark: '#E65100',
+          },
+          secondary: {
+            main: '#4CAF50',
+            light: '#81C784',
+            dark: '#388E3C',
+          },
+          background:
+            themeMode === 'dark'
+              ? {
+                  default: '#121212',
+                  paper: '#1E1E1E',
+                }
+              : {
+                  default: '#F5F5F5',
+                  paper: '#FFFFFF',
+                },
+        },
+        typography: {
+          fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
+          h1: {
+            fontSize: '3rem',
+            fontWeight: 700,
+          },
+          h2: {
+            fontSize: '2.5rem',
+            fontWeight: 600,
+          },
+          h3: {
+            fontSize: '2rem',
+            fontWeight: 600,
+          },
+        },
+        shape: {
+          borderRadius: 12,
+        },
+      }),
+    [themeMode]
+  );
+
+  const toggleTheme = () => {
+    setThemeMode((currentMode) => (currentMode === 'light' ? 'dark' : 'light'));
+  };
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <Router>
         <div className="App">
-          <Navbar />
+          <Navbar
+            themeMode={themeMode}
+            onToggleTheme={toggleTheme}
+            showThemeToggle={themeToggleEnabled}
+          />
           <Container maxWidth="xl" sx={{ mt: 3, mb: 3 }}>
             <Routes>
               <Route path="/" element={<HomePage />} />

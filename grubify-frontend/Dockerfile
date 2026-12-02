@@ -29,6 +29,9 @@ RUN echo '#!/bin/sh' > /docker-entrypoint.d/40-substitute-env.sh && \
     echo 'if [ -n "$REACT_APP_API_BASE_URL" ]; then' >> /docker-entrypoint.d/40-substitute-env.sh && \
     echo '  find /usr/share/nginx/html -name "*.js" -exec sed -i "s|http://localhost:5291/api|$REACT_APP_API_BASE_URL|g" {} \;' >> /docker-entrypoint.d/40-substitute-env.sh && \
     echo 'fi' >> /docker-entrypoint.d/40-substitute-env.sh && \
+    echo 'if [ "$REACT_APP_THEME_TOGGLE_ENABLED" = "true" ]; then' >> /docker-entrypoint.d/40-substitute-env.sh && \
+    echo '  sed -i "s|themeToggleEnabled: false|themeToggleEnabled: true|" /usr/share/nginx/html/runtime-config.js' >> /docker-entrypoint.d/40-substitute-env.sh && \
+    echo 'fi' >> /docker-entrypoint.d/40-substitute-env.sh && \
     chmod +x /docker-entrypoint.d/40-substitute-env.sh
 
 EXPOSE 80

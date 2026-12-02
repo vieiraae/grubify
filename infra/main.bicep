@@ -18,6 +18,9 @@ param apiImage string = ''
 @description('Frontend container image')
 param frontendImage string = ''
 
+@description('Enable the theme toggle for the owner preview only.')
+param themeToggleEnabled bool = false
+
 var abbrs = loadJsonContent('abbreviations.json')
 var resourceToken = 'grubify'  // Fixed naming instead of random string
 var uniqueSuffix = uniqueString(subscription().id, environmentName)
@@ -102,6 +105,10 @@ module frontend 'core/host/container-app.bicep' = {
       {
         name: 'REACT_APP_API_BASE_URL'
         value: 'https://${api.outputs.fqdn}/api'
+      }
+      {
+        name: 'REACT_APP_THEME_TOGGLE_ENABLED'
+        value: themeToggleEnabled ? 'true' : 'false'
       }
     ]
   }

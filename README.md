@@ -38,6 +38,10 @@ Docker is **not** required on your machine. Both services are configured with `d
 
 ## 🚀 Quick Start
 
+### Theme toggle preview
+
+The light/dark theme toggle is controlled by `REACT_APP_THEME_TOGGLE_ENABLED` and is disabled by default. Enable `themeToggleEnabled` only in the owner's preview deployment. The success signal is that the owner can switch the page palette between light and dark modes.
+
 ### 1. Prerequisites Check
 Before starting, run our prerequisites check script:
 

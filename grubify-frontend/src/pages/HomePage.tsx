@@ -153,7 +153,7 @@ const HomePage: React.FC = () => {
                 </InputAdornment>
               ),
               sx: {
-                backgroundColor: 'white',
+                backgroundColor: 'background.paper',
                 borderRadius: 2,
               },
             }}
