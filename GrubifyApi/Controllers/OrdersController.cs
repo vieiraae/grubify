@@ -13,6 +13,7 @@ namespace GrubifyApi.Controllers
         // In-memory order storage (in production, use database)
         private static readonly List<Order> Orders = new();
         private static int NextOrderId = 1;
+        private static readonly object OrderStatusLock = new();
         
         // Version detection based on environment or Docker image tag
         private readonly bool _isV2Version;
@@ -249,23 +250,52 @@ namespace GrubifyApi.Controllers
             Orders.Add(order);
 
             // Simulate order status updates after placement
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(30000); // 30 seconds
-                order.Status = OrderStatus.Confirmed;
-                
-                await Task.Delay(600000); // 10 minutes
-                order.Status = OrderStatus.Preparing;
-                
-                await Task.Delay(900000); // 15 minutes
-                order.Status = OrderStatus.OutForDelivery;
-                
-                await Task.Delay(600000); // 10 minutes
-                order.Status = OrderStatus.Delivered;
-                order.DeliveryTime = DateTime.UtcNow;
-            });
+            _ = Task.Run(() => ProgressOrderStatusAsync(order, Task.Delay));
 
             return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
+        }
+
+        internal static async Task ProgressOrderStatusAsync(Order order, Func<TimeSpan, Task> delayAsync)
+        {
+            await delayAsync(TimeSpan.FromSeconds(30));
+            if (!TryAdvanceScheduledOrderStatus(order, OrderStatus.Confirmed))
+            {
+                return;
+            }
+
+            await delayAsync(TimeSpan.FromMinutes(10));
+            if (!TryAdvanceScheduledOrderStatus(order, OrderStatus.Preparing))
+            {
+                return;
+            }
+
+            await delayAsync(TimeSpan.FromMinutes(15));
+            if (!TryAdvanceScheduledOrderStatus(order, OrderStatus.OutForDelivery))
+            {
+                return;
+            }
+
+            await delayAsync(TimeSpan.FromMinutes(10));
+            TryAdvanceScheduledOrderStatus(order, OrderStatus.Delivered);
+        }
+
+        private static bool TryAdvanceScheduledOrderStatus(Order order, OrderStatus status)
+        {
+            lock (OrderStatusLock)
+            {
+                if (order.Status == OrderStatus.Cancelled)
+                {
+                    return false;
+                }
+
+                order.Status = status;
+                if (status == OrderStatus.Delivered)
+                {
+                    order.DeliveryTime = DateTime.UtcNow;
+                }
+
+                return true;
+            }
         }
 
         [HttpGet("{id}")]
@@ -308,13 +338,16 @@ namespace GrubifyApi.Controllers
                 return NotFound();
             }
 
-            if (order.Status == OrderStatus.Preparing || 
-                order.Status == OrderStatus.OutForDelivery)
+            lock (OrderStatusLock)
             {
-                return BadRequest("Cannot cancel order that is already being prepared or delivered");
-            }
+                if (order.Status == OrderStatus.Preparing ||
+                    order.Status == OrderStatus.OutForDelivery)
+                {
+                    return BadRequest("Cannot cancel order that is already being prepared or delivered");
+                }
 
-            order.Status = OrderStatus.Cancelled;
+                order.Status = OrderStatus.Cancelled;
+            }
             return Ok(order);
         }
 

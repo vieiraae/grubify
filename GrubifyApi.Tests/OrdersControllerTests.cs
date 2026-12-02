@@ -235,6 +235,41 @@ public class OrdersControllerTests
         }
     }
 
+    [Fact]
+    public async Task ScheduledStatusProgression_DoesNotChangeCancelledOrder()
+    {
+        var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", "v1");
+            var controller = CreateController();
+            var placeOrderResult = await controller.PlaceOrder(new PlaceOrderRequest
+            {
+                UserId = "cancelled-order-regression",
+                PaymentMethod = "card"
+            });
+            var createdResponse = Assert.IsType<CreatedAtActionResult>(placeOrderResult.Result);
+            var order = Assert.IsType<Order>(createdResponse.Value);
+            var cancelOrderResult = controller.CancelOrder(order.Id);
+            Assert.IsType<OkObjectResult>(cancelOrderResult.Result);
+
+            var delays = new List<TimeSpan>();
+            await OrdersController.ProgressOrderStatusAsync(order, delay =>
+            {
+                delays.Add(delay);
+                return Task.CompletedTask;
+            });
+
+            Assert.Equal(OrderStatus.Cancelled, order.Status);
+            Assert.Equal(new[] { TimeSpan.FromSeconds(30) }, delays);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", previousApiVersion);
+        }
+    }
+
     private static OrdersController CreateController(
         bool enableV2Payments = false,
         StubPaymentGatewayHandler? handler = null,
