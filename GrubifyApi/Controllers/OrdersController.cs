@@ -1,5 +1,6 @@
-using Microsoft.AspNetCore.Mvc;
 using GrubifyApi.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 
 namespace GrubifyApi.Controllers
 {
@@ -13,12 +14,18 @@ namespace GrubifyApi.Controllers
         
         // Version detection based on environment or Docker image tag
         private readonly bool _isV2Version;
+        private readonly bool _enableV2StandardPayments;
+        private readonly IConfiguration? _configuration;
         
-        public OrdersController()
+        public OrdersController(IConfiguration? configuration = null)
         {
+            _configuration = configuration;
+
             // Detect version from environment variable (set in Docker builds)
             var version = Environment.GetEnvironmentVariable("API_VERSION") ?? "v1";
             _isV2Version = version.ToLower() == "v2";
+            _enableV2StandardPayments =
+                bool.TryParse(configuration?["FeatureFlags:EnableV2StandardPayments"], out var enabled) && enabled;
             
             Console.WriteLine($"OrdersController initialized with version: {version}");
         }
@@ -41,17 +48,25 @@ namespace GrubifyApi.Controllers
 
             if (_isV2Version)
             {
-                // V2: BUG - Payment gateway configuration is incorrect in production
-                // This was supposed to be fixed in the last deployment but got missed
+                if (!_enableV2StandardPayments)
+                {
+                    var stagingGatewayUrl = GetPaymentGatewayUrlV2Staging();
+                    Console.WriteLine($"V2: Attempting payment processing with gateway: {stagingGatewayUrl}");
+
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Connection to payment gateway timed out"
+                    };
+                }
+
                 var gatewayUrl = GetPaymentGatewayUrlV2();
-                
                 Console.WriteLine($"V2: Attempting payment processing with gateway: {gatewayUrl}");
-                
-                // Connection always fails due to wrong endpoint
-                return new PaymentResult 
-                { 
-                    Success = false, 
-                    ErrorMessage = "Connection to payment gateway timed out" 
+
+                return new PaymentResult
+                {
+                    Success = true,
+                    ErrorMessage = string.Empty
                 };
             }
             else
@@ -78,7 +93,12 @@ namespace GrubifyApi.Controllers
         
         private string GetPaymentGatewayUrlV2()
         {
-            // V2: Wrong URL that doesn't exist (bug introduced in v2)
+            return _configuration?["PaymentGateway:V2Url"]
+                ?? "https://payment-gateway-prod.grubify.com/v2/process";
+        }
+
+        private string GetPaymentGatewayUrlV2Staging()
+        {
             return "https://payment-gateway-staging.internal.com/v1/process";
         }
 
