@@ -42,6 +42,14 @@ Docker is **not** required on your machine. Both services are configured with `d
 
 The light/dark theme toggle is controlled by `REACT_APP_THEME_TOGGLE_ENABLED` and is disabled by default. Enable `themeToggleEnabled` only in the owner's preview deployment. The success signal is that the owner can switch the page palette between light and dark modes.
 
+### V2 standard payment preview
+
+V2 standard payment processing is controlled by `FeatureFlags:EnableV2StandardPayments` and is disabled by default. Enable it only in the owner's preview deployment. The production endpoint is configured by `PaymentGateway:V2Url`. The API recalculates item prices from its catalog and sends the checkout subtotal, tax, and delivery fee to the gateway. An order is created only after the gateway returns a successful HTTP response with `success: true`; declines, timeouts, and invalid responses continue to return `PAYMENT_ERROR`.
+
+### Non-empty order validation preview
+
+Empty-order rejection is controlled by `FeatureFlags:RequireNonEmptyOrderItems` for general validation, and V2 standard-payment preview also rejects empty orders whenever `FeatureFlags:EnableV2StandardPayments` is enabled. Both flags are disabled by default; enable V2 standard payments only in the owner's preview deployment. The signal is that an empty V2 order returns HTTP 400 without sending a payment request to the gateway.
+
 ### 1. Prerequisites Check
 Before starting, run our prerequisites check script:
 

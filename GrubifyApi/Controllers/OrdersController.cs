@@ -1,5 +1,8 @@
-using Microsoft.AspNetCore.Mvc;
+using System.Net.Http.Json;
+using System.Text.Json;
 using GrubifyApi.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 
 namespace GrubifyApi.Controllers
 {
@@ -13,17 +16,29 @@ namespace GrubifyApi.Controllers
         
         // Version detection based on environment or Docker image tag
         private readonly bool _isV2Version;
+        private readonly bool _enableV2StandardPayments;
+        private readonly bool _requireNonEmptyOrderItems;
+        private readonly IConfiguration _configuration;
+        private readonly HttpClient _httpClient;
         
-        public OrdersController()
+        public OrdersController(IConfiguration configuration, IHttpClientFactory httpClientFactory)
         {
+            _configuration = configuration;
+            _httpClient = httpClientFactory.CreateClient();
+
             // Detect version from environment variable (set in Docker builds)
             var version = Environment.GetEnvironmentVariable("API_VERSION") ?? "v1";
             _isV2Version = version.ToLower() == "v2";
+            _enableV2StandardPayments =
+                bool.TryParse(configuration["FeatureFlags:EnableV2StandardPayments"], out var enabled) && enabled;
+            _requireNonEmptyOrderItems =
+                bool.TryParse(configuration["FeatureFlags:RequireNonEmptyOrderItems"], out var requireNonEmptyOrderItems) &&
+                requireNonEmptyOrderItems;
             
             Console.WriteLine($"OrdersController initialized with version: {version}");
         }
 
-        private PaymentResult ProcessPayment(string paymentMethod)
+        private async Task<PaymentResult> ProcessPaymentAsync(string paymentMethod, decimal amount)
         {
             if (paymentMethod == "grubify-pay")
             {
@@ -41,18 +56,82 @@ namespace GrubifyApi.Controllers
 
             if (_isV2Version)
             {
-                // V2: BUG - Payment gateway configuration is incorrect in production
-                // This was supposed to be fixed in the last deployment but got missed
+                if (!_enableV2StandardPayments)
+                {
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "V2 standard payments are disabled"
+                    };
+                }
+
                 var gatewayUrl = GetPaymentGatewayUrlV2();
-                
-                Console.WriteLine($"V2: Attempting payment processing with gateway: {gatewayUrl}");
-                
-                // Connection always fails due to wrong endpoint
-                return new PaymentResult 
-                { 
-                    Success = false, 
-                    ErrorMessage = "Connection to payment gateway timed out" 
-                };
+                if (!Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri))
+                {
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "V2 payment gateway URL is not configured"
+                    };
+                }
+
+                try
+                {
+                    using var response = await _httpClient.PostAsJsonAsync(gatewayUri, new
+                    {
+                        paymentMethod,
+                        amount
+                    });
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return new PaymentResult
+                        {
+                            Success = false,
+                            ErrorMessage = $"Payment gateway returned HTTP {(int)response.StatusCode}"
+                        };
+                    }
+
+                    var gatewayResult = await response.Content.ReadFromJsonAsync<PaymentGatewayResponse>();
+                    if (gatewayResult?.Success != true)
+                    {
+                        return new PaymentResult
+                        {
+                            Success = false,
+                            ErrorMessage = "Payment gateway did not confirm payment"
+                        };
+                    }
+
+                    Console.WriteLine($"V2: Payment confirmed by gateway: {gatewayUri}");
+                    return new PaymentResult { Success = true };
+                }
+                catch (HttpRequestException exception)
+                {
+                    Console.WriteLine($"V2 payment gateway request failed: {exception.Message}");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway request failed"
+                    };
+                }
+                catch (TaskCanceledException)
+                {
+                    Console.WriteLine("V2 payment gateway request timed out");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway request timed out"
+                    };
+                }
+                catch (JsonException exception)
+                {
+                    Console.WriteLine($"V2 payment gateway returned an invalid response: {exception.Message}");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway returned an invalid response"
+                    };
+                }
             }
             else
             {
@@ -78,8 +157,7 @@ namespace GrubifyApi.Controllers
         
         private string GetPaymentGatewayUrlV2()
         {
-            // V2: Wrong URL that doesn't exist (bug introduced in v2)
-            return "https://payment-gateway-staging.internal.com/v1/process";
+            return _configuration["PaymentGateway:V2Url"] ?? string.Empty;
         }
 
         private string GetGrubifyPayGatewayUrl()
@@ -89,7 +167,7 @@ namespace GrubifyApi.Controllers
         }
 
         [HttpPost]
-        public ActionResult<Order> PlaceOrder([FromBody] PlaceOrderRequest request)
+        public async Task<ActionResult<Order>> PlaceOrder([FromBody] PlaceOrderRequest request)
         {
             Console.WriteLine($"PlaceOrder called - Version: {(_isV2Version ? "v2" : "v1")}");
             
@@ -100,7 +178,41 @@ namespace GrubifyApi.Controllers
             }
 
             // Process payment through gateway
-            var paymentResult = ProcessPayment(request.PaymentMethod);
+            if (request.Items is null ||
+                (request.Items.Count == 0 &&
+                 (_requireNonEmptyOrderItems || (_isV2Version && _enableV2StandardPayments))))
+            {
+                return BadRequest("Order items are required");
+            }
+
+            var pricedItems = new List<CartItem>(request.Items.Count);
+            foreach (var requestedItem in request.Items)
+            {
+                if (requestedItem.Quantity < 1)
+                {
+                    return BadRequest("Quantity must be at least 1.");
+                }
+
+                var foodItem = FoodItemsController.FoodItems
+                    .FirstOrDefault(item => item.Id == requestedItem.FoodItemId);
+                if (foodItem == null)
+                {
+                    return BadRequest("Food item not found.");
+                }
+
+                pricedItems.Add(new CartItem
+                {
+                    Id = requestedItem.Id,
+                    FoodItemId = foodItem.Id,
+                    FoodItem = foodItem,
+                    Quantity = requestedItem.Quantity,
+                    SpecialInstructions = requestedItem.SpecialInstructions
+                });
+            }
+
+            var cart = new Cart { Items = pricedItems };
+            var total = decimal.Round(cart.Total, 2, MidpointRounding.AwayFromZero);
+            var paymentResult = await ProcessPaymentAsync(request.PaymentMethod, total);
             if (!paymentResult.Success)
             {
                 Console.WriteLine($"Payment processing failed in {(_isV2Version ? "v2" : "v1")} for payment method '{request.PaymentMethod}': {paymentResult.ErrorMessage}");
@@ -114,21 +226,18 @@ namespace GrubifyApi.Controllers
                 });
             }
 
-            // V1 with standard payment methods reaches here; V2 and Grubify Pay never do
+            // Successful standard payments in V1 and V2 reach here; Grubify Pay failures return above.
             Console.WriteLine($"Payment successful in {(_isV2Version ? "v2" : "v1")} - creating order");
             var order = new Order
             {
                 Id = NextOrderId++,
                 UserId = request.UserId,
                 RestaurantId = request.RestaurantId,
-                Items = request.Items.Select(item => new CartItem
-                {
-                    Id = item.Id,
-                    FoodItemId = item.FoodItemId,
-                    FoodItem = item.FoodItem,
-                    Quantity = item.Quantity,
-                    SpecialInstructions = item.SpecialInstructions
-                }).ToList(),
+                Items = pricedItems,
+                SubTotal = cart.SubTotal,
+                Tax = cart.Tax,
+                DeliveryFee = cart.DeliveryFee,
+                Total = total,
                 Status = OrderStatus.Placed,
                 OrderDate = DateTime.UtcNow,
                 DeliveryAddress = request.DeliveryAddress,
@@ -140,7 +249,7 @@ namespace GrubifyApi.Controllers
             Orders.Add(order);
 
             // Simulate order status updates after placement
-            Task.Run(async () =>
+            _ = Task.Run(async () =>
             {
                 await Task.Delay(30000); // 30 seconds
                 order.Status = OrderStatus.Confirmed;
@@ -257,5 +366,10 @@ namespace GrubifyApi.Controllers
     {
         public bool Success { get; set; }
         public string ErrorMessage { get; set; } = string.Empty;
+    }
+
+    internal sealed class PaymentGatewayResponse
+    {
+        public bool Success { get; set; }
     }
 }
