@@ -132,6 +132,7 @@ namespace GrubifyApi.Controllers
                 Status = OrderStatus.Placed,
                 OrderDate = DateTime.UtcNow,
                 DeliveryAddress = request.DeliveryAddress,
+                CustomerPhone = request.CustomerPhone,
                 PaymentMethod = request.PaymentMethod,
                 SpecialInstructions = request.SpecialInstructions
             };
@@ -242,6 +243,7 @@ namespace GrubifyApi.Controllers
         public int RestaurantId { get; set; }
         public List<CartItem> Items { get; set; } = new();
         public string DeliveryAddress { get; set; } = string.Empty;
+        public string CustomerPhone { get; set; } = string.Empty;
         public string PaymentMethod { get; set; } = string.Empty;
         public string SpecialInstructions { get; set; } = string.Empty;
     }

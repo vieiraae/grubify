@@ -93,6 +93,7 @@ export interface PlaceOrderRequest {
   restaurantId: number;
   items: CartItem[];
   deliveryAddress: string;
+  customerPhone: string;
   paymentMethod: string;
   specialInstructions: string;
 }
