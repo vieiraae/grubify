@@ -10,8 +10,8 @@ public class CartControllerTests
     [Fact]
     public void AddItemAfterRemovalKeepsIdsUniqueAndTargetsTheReturnedItem()
     {
-        var controller = new CartController();
         var userId = Guid.NewGuid().ToString();
+        var controller = new CartController();
         var firstItem = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
         {
             FoodItemId = 1,
@@ -43,6 +43,55 @@ public class CartControllerTests
 
         var remainingCart = GetCart(controller.RemoveItemFromCart(userId, addedItem.Id));
         Assert.Equal(secondItem.Id, Assert.Single(remainingCart.Items).Id);
+    }
+
+    [Fact]
+    public void AddItemToCartReturnsBadRequestForUnknownFoodItem()
+    {
+        var userId = Guid.NewGuid().ToString();
+        var controller = new CartController();
+
+        var result = controller.AddItemToCart(userId, new AddCartItemRequest
+        {
+            FoodItemId = 999,
+            Quantity = 1
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void AddItemToCartReturnsBadRequestForNonpositiveQuantity(int quantity)
+    {
+        var userId = Guid.NewGuid().ToString();
+        var controller = new CartController();
+
+        var result = controller.AddItemToCart(userId, new AddCartItemRequest
+        {
+            FoodItemId = 1,
+            Quantity = quantity
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public void AddItemToCartAcceptsValidFoodItemAndPositiveQuantity()
+    {
+        var userId = Guid.NewGuid().ToString();
+        var controller = new CartController();
+        var result = controller.AddItemToCart(userId, new AddCartItemRequest
+        {
+            FoodItemId = 1,
+            Quantity = 2
+        });
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        var item = Assert.Single(GetCart(result).Items);
+        Assert.Equal(1, item.FoodItemId);
+        Assert.Equal(2, item.Quantity);
     }
 
     private static Cart GetCart(ActionResult<Cart> result)

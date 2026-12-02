@@ -23,6 +23,17 @@ namespace GrubifyApi.Controllers
         [HttpPost("{userId}/items")]
         public ActionResult<Cart> AddItemToCart(string userId, [FromBody] AddCartItemRequest request)
         {
+            var foodItem = GetFoodItemById(request.FoodItemId);
+            if (request.Quantity < 1)
+            {
+                return BadRequest("Quantity must be at least 1.");
+            }
+
+            if (foodItem == null)
+            {
+                return BadRequest("Food item not found.");
+            }
+
             if (!UserCarts.ContainsKey(userId))
             {
                 UserCarts[userId] = new Cart { UserId = userId };
@@ -42,7 +53,7 @@ namespace GrubifyApi.Controllers
                 {
                     Id = cart.AllocateNextItemId(),
                     FoodItemId = request.FoodItemId,
-                    FoodItem = GetFoodItemById(request.FoodItemId),
+                    FoodItem = foodItem,
                     Quantity = request.Quantity,
                     SpecialInstructions = request.SpecialInstructions
                 };
@@ -105,7 +116,7 @@ namespace GrubifyApi.Controllers
         }
 
         // Helper method to get food item (in production, this would query the database)
-        private FoodItem GetFoodItemById(int foodItemId)
+        private FoodItem? GetFoodItemById(int foodItemId)
         {
             // This is a simplified version - in production, inject the FoodItems service
             var foodItems = new List<FoodItem>
@@ -127,7 +138,7 @@ namespace GrubifyApi.Controllers
                 new FoodItem { Id = 15, Name = "Grilled Salmon Salad", Price = 18.99m, ImageUrl = "https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&h=300&fit=crop", RestaurantId = 5 }
             };
 
-            return foodItems.FirstOrDefault(f => f.Id == foodItemId) ?? new FoodItem();
+            return foodItems.FirstOrDefault(f => f.Id == foodItemId);
         }
     }
 
