@@ -48,7 +48,7 @@ V2 standard payment processing is controlled by `FeatureFlags:EnableV2StandardPa
 
 ### Non-empty order validation preview
 
-Empty-order rejection is controlled by `FeatureFlags:RequireNonEmptyOrderItems` and is disabled by default. Enable it only in the owner's preview deployment. The signal is that an empty V2 order returns HTTP 400 without sending a payment request to the gateway.
+Empty-order rejection is controlled by `FeatureFlags:RequireNonEmptyOrderItems` for general validation, and V2 standard-payment preview also rejects empty orders whenever `FeatureFlags:EnableV2StandardPayments` is enabled. Both flags are disabled by default; enable V2 standard payments only in the owner's preview deployment. The signal is that an empty V2 order returns HTTP 400 without sending a payment request to the gateway.
 
 ### 1. Prerequisites Check
 Before starting, run our prerequisites check script:

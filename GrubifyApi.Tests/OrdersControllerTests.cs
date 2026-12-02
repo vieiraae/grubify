@@ -66,7 +66,8 @@ public class OrdersControllerTests
             {
                 UserId = "v2-disabled-payment",
                 RestaurantId = 1,
-                PaymentMethod = "card"
+                PaymentMethod = "card",
+                Items = [new CartItem { FoodItemId = 1, Quantity = 1 }]
             });
 
             var errorResponse = Assert.IsType<ObjectResult>(result.Result);
@@ -94,7 +95,8 @@ public class OrdersControllerTests
             {
                 UserId = "v2-failed-status-payment",
                 RestaurantId = 1,
-                PaymentMethod = "card"
+                PaymentMethod = "card",
+                Items = [new CartItem { FoodItemId = 1, Quantity = 1 }]
             });
 
             var errorResponse = Assert.IsType<ObjectResult>(result.Result);
@@ -108,7 +110,7 @@ public class OrdersControllerTests
     }
 
     [Fact]
-    public async Task PlaceOrder_RejectsEmptyItemsBeforePayment_WhenValidationIsEnabled()
+    public async Task PlaceOrder_RejectsEmptyItemsBeforePayment_WhenV2StandardPaymentsAreEnabled()
     {
         var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
 
@@ -116,10 +118,7 @@ public class OrdersControllerTests
         {
             Environment.SetEnvironmentVariable("API_VERSION", "v2");
             var handler = new StubPaymentGatewayHandler(HttpStatusCode.OK, """{"success":true}""");
-            var controller = CreateController(
-                enableV2Payments: true,
-                handler,
-                requireNonEmptyOrderItems: true);
+            var controller = CreateController(enableV2Payments: true, handler);
             var result = await controller.PlaceOrder(new PlaceOrderRequest
             {
                 UserId = "v2-empty-order",
@@ -179,7 +178,8 @@ public class OrdersControllerTests
             {
                 UserId = "v2-grubify-pay",
                 RestaurantId = 1,
-                PaymentMethod = "grubify-pay"
+                PaymentMethod = "grubify-pay",
+                Items = [new CartItem { FoodItemId = 1, Quantity = 1 }]
             });
 
             var errorResponse = Assert.IsType<ObjectResult>(result.Result);

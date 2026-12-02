@@ -178,7 +178,9 @@ namespace GrubifyApi.Controllers
             }
 
             // Process payment through gateway
-            if (request.Items is null || (_requireNonEmptyOrderItems && request.Items.Count == 0))
+            if (request.Items is null ||
+                (request.Items.Count == 0 &&
+                 (_requireNonEmptyOrderItems || (_isV2Version && _enableV2StandardPayments))))
             {
                 return BadRequest("Order items are required");
             }
