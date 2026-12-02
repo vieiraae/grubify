@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using GrubifyApi.Models;
+using Microsoft.Extensions.Configuration;
 
 namespace GrubifyApi.Controllers
 {
@@ -7,8 +8,15 @@ namespace GrubifyApi.Controllers
     [Route("api/[controller]")]
     public class CartController : ControllerBase
     {
+        private readonly IConfiguration _configuration;
+
         // In-memory cart storage (in production, use database)
         private static readonly Dictionary<string, Cart> UserCarts = new();
+
+        public CartController(IConfiguration configuration)
+        {
+            _configuration = configuration;
+        }
 
         [HttpGet("{userId}")]
         public ActionResult<Cart> GetCart(string userId)
@@ -23,6 +31,20 @@ namespace GrubifyApi.Controllers
         [HttpPost("{userId}/items")]
         public ActionResult<Cart> AddItemToCart(string userId, [FromBody] AddCartItemRequest request)
         {
+            var foodItem = GetFoodItemById(request.FoodItemId);
+            if (IsInvalidItemValidationEnabledFor(userId))
+            {
+                if (request.Quantity < 1)
+                {
+                    return BadRequest("Quantity must be at least 1.");
+                }
+
+                if (foodItem == null)
+                {
+                    return BadRequest("Food item not found.");
+                }
+            }
+
             if (!UserCarts.ContainsKey(userId))
             {
                 UserCarts[userId] = new Cart { UserId = userId };
@@ -42,7 +64,7 @@ namespace GrubifyApi.Controllers
                 {
                     Id = cart.AllocateNextItemId(),
                     FoodItemId = request.FoodItemId,
-                    FoodItem = GetFoodItemById(request.FoodItemId),
+                    FoodItem = foodItem ?? new FoodItem(),
                     Quantity = request.Quantity,
                     SpecialInstructions = request.SpecialInstructions
                 };
@@ -104,8 +126,16 @@ namespace GrubifyApi.Controllers
             return Ok();
         }
 
+        private bool IsInvalidItemValidationEnabledFor(string userId)
+        {
+            var ownerUserId = _configuration["CartValidation:OwnerUserId"];
+            return _configuration.GetValue<bool>("CartValidation:RejectInvalidItems")
+                && !string.IsNullOrWhiteSpace(ownerUserId)
+                && string.Equals(ownerUserId, userId, StringComparison.Ordinal);
+        }
+
         // Helper method to get food item (in production, this would query the database)
-        private FoodItem GetFoodItemById(int foodItemId)
+        private FoodItem? GetFoodItemById(int foodItemId)
         {
             // This is a simplified version - in production, inject the FoodItems service
             var foodItems = new List<FoodItem>
@@ -127,7 +157,7 @@ namespace GrubifyApi.Controllers
                 new FoodItem { Id = 15, Name = "Grilled Salmon Salad", Price = 18.99m, ImageUrl = "https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&h=300&fit=crop", RestaurantId = 5 }
             };
 
-            return foodItems.FirstOrDefault(f => f.Id == foodItemId) ?? new FoodItem();
+            return foodItems.FirstOrDefault(f => f.Id == foodItemId);
         }
     }
 
