@@ -220,7 +220,7 @@ namespace GrubifyApi.Controllers
                 });
             }
 
-            // V1 with standard payment methods reaches here; V2 and Grubify Pay never do
+            // Successful standard payments in V1 and V2 reach here; Grubify Pay failures return above.
             Console.WriteLine($"Payment successful in {(_isV2Version ? "v2" : "v1")} - creating order");
             var order = new Order
             {
