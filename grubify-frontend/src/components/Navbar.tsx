@@ -16,8 +16,16 @@ import {
   ShoppingCart as ShoppingCartIcon,
   Restaurant as RestaurantIcon,
   LocalFireDepartment as HotDealsIcon,
+  DarkMode as DarkModeIcon,
+  LightMode as LightModeIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
+
+interface NavbarProps {
+  themeMode: 'light' | 'dark';
+  onToggleTheme: () => void;
+  showThemeToggle: boolean;
+}
 
 const Search = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -60,7 +68,7 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
   },
 }));
 
-const Navbar: React.FC = () => {
+const Navbar: React.FC<NavbarProps> = ({ themeMode, onToggleTheme, showThemeToggle }) => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [cartItemCount] = useState(3); // This would come from a cart context in a real app
@@ -136,6 +144,17 @@ const Navbar: React.FC = () => {
         <Button color="inherit" sx={{ mr: 2 }}>
           Sign In
         </Button>
+
+        {showThemeToggle && (
+          <IconButton
+            color="inherit"
+            aria-label={themeMode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            aria-pressed={themeMode === 'dark'}
+            onClick={onToggleTheme}
+          >
+            {themeMode === 'light' ? <DarkModeIcon /> : <LightModeIcon />}
+          </IconButton>
+        )}
 
         <IconButton
           color="inherit"
