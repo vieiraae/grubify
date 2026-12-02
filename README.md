@@ -46,6 +46,10 @@ The light/dark theme toggle is controlled by `REACT_APP_THEME_TOGGLE_ENABLED` an
 
 V2 standard payment processing is controlled by `FeatureFlags:EnableV2StandardPayments` and is disabled by default. Enable it only in the owner's preview deployment. The production endpoint is configured by `PaymentGateway:V2Url`. The API recalculates item prices from its catalog and sends the checkout subtotal, tax, and delivery fee to the gateway. An order is created only after the gateway returns a successful HTTP response with `success: true`; declines, timeouts, and invalid responses continue to return `PAYMENT_ERROR`.
 
+### Non-empty order validation preview
+
+Empty-order rejection is controlled by `FeatureFlags:RequireNonEmptyOrderItems` and is disabled by default. Enable it only in the owner's preview deployment. The signal is that an empty V2 order returns HTTP 400 without sending a payment request to the gateway.
+
 ### 1. Prerequisites Check
 Before starting, run our prerequisites check script:
 

@@ -108,6 +108,36 @@ public class OrdersControllerTests
     }
 
     [Fact]
+    public async Task PlaceOrder_RejectsEmptyItemsBeforePayment_WhenValidationIsEnabled()
+    {
+        var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", "v2");
+            var handler = new StubPaymentGatewayHandler(HttpStatusCode.OK, """{"success":true}""");
+            var controller = CreateController(
+                enableV2Payments: true,
+                handler,
+                requireNonEmptyOrderItems: true);
+            var result = await controller.PlaceOrder(new PlaceOrderRequest
+            {
+                UserId = "v2-empty-order",
+                RestaurantId = 1,
+                PaymentMethod = "card",
+                Items = []
+            });
+
+            Assert.IsType<BadRequestObjectResult>(result.Result);
+            Assert.Null(handler.RequestUri);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", previousApiVersion);
+        }
+    }
+
+    [Fact]
     public async Task PlaceOrder_PreservesV2PaymentFailure_WhenFeatureFlagIsDisabled()
     {
         var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
@@ -207,12 +237,14 @@ public class OrdersControllerTests
 
     private static OrdersController CreateController(
         bool enableV2Payments = false,
-        StubPaymentGatewayHandler? handler = null)
+        StubPaymentGatewayHandler? handler = null,
+        bool requireNonEmptyOrderItems = false)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["FeatureFlags:EnableV2StandardPayments"] = enableV2Payments.ToString(),
+                ["FeatureFlags:RequireNonEmptyOrderItems"] = requireNonEmptyOrderItems.ToString(),
                 ["PaymentGateway:V2Url"] = "https://payment-gateway-prod.grubify.com/v2/process"
             })
             .Build();

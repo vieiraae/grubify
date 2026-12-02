@@ -17,6 +17,7 @@ namespace GrubifyApi.Controllers
         // Version detection based on environment or Docker image tag
         private readonly bool _isV2Version;
         private readonly bool _enableV2StandardPayments;
+        private readonly bool _requireNonEmptyOrderItems;
         private readonly IConfiguration _configuration;
         private readonly HttpClient _httpClient;
         
@@ -30,6 +31,9 @@ namespace GrubifyApi.Controllers
             _isV2Version = version.ToLower() == "v2";
             _enableV2StandardPayments =
                 bool.TryParse(configuration["FeatureFlags:EnableV2StandardPayments"], out var enabled) && enabled;
+            _requireNonEmptyOrderItems =
+                bool.TryParse(configuration["FeatureFlags:RequireNonEmptyOrderItems"], out var requireNonEmptyOrderItems) &&
+                requireNonEmptyOrderItems;
             
             Console.WriteLine($"OrdersController initialized with version: {version}");
         }
@@ -174,7 +178,7 @@ namespace GrubifyApi.Controllers
             }
 
             // Process payment through gateway
-            if (request.Items is null)
+            if (request.Items is null || (_requireNonEmptyOrderItems && request.Items.Count == 0))
             {
                 return BadRequest("Order items are required");
             }
