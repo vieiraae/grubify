@@ -30,7 +30,7 @@ export const restaurantService = {
     api.get(`/restaurants/cuisine/${cuisineType}`).then(response => response.data),
   
   search: (query: string): Promise<Restaurant[]> => 
-    api.get(`/restaurants/search?query=${query}`).then(response => response.data),
+    api.get('/restaurants/search', { params: { query } }).then(response => response.data),
 };
 
 export const foodItemService = {
@@ -47,7 +47,7 @@ export const foodItemService = {
     api.get(`/fooditems/category/${category}`).then(response => response.data),
   
   search: (query: string): Promise<FoodItem[]> => 
-    api.get(`/fooditems/search?query=${query}`).then(response => response.data),
+    api.get('/fooditems/search', { params: { query } }).then(response => response.data),
   
   getByDietaryPreference: (isVegetarian?: boolean, isVegan?: boolean, isSpicy?: boolean): Promise<FoodItem[]> => {
     const params = new URLSearchParams();
