@@ -38,10 +38,6 @@ Docker is **not** required on your machine. Both services are configured with `d
 
 ## 🚀 Quick Start
 
-### Cart validation rollout
-
-Cart item validation is controlled by `CartValidation:RejectInvalidItems` (disabled by default) and applies only to the configured owner cart ID in `CartValidation:OwnerUserId`. For example, configure `CartValidation__RejectInvalidItems=true` and `CartValidation__OwnerUserId=<owner-cart-id>` in the API environment to return HTTP 400 for unknown food IDs and quantities below 1. The rollout signal is that those owner-cart requests return 400 while valid item requests still succeed.
-
 ### 1. Prerequisites Check
 Before starting, run our prerequisites check script:
 

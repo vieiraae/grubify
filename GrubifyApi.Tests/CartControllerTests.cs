@@ -1,7 +1,6 @@
 using GrubifyApi.Controllers;
 using GrubifyApi.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace GrubifyApi.Tests;
@@ -12,7 +11,7 @@ public class CartControllerTests
     public void AddItemAfterRemovalKeepsIdsUniqueAndTargetsTheReturnedItem()
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController(userId);
+        var controller = new CartController();
         var firstItem = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
         {
             FoodItemId = 1,
@@ -47,10 +46,10 @@ public class CartControllerTests
     }
 
     [Fact]
-    public void AddItemToCartReturnsBadRequestForUnknownFoodItemWhenValidationIsEnabled()
+    public void AddItemToCartReturnsBadRequestForUnknownFoodItem()
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController(userId);
+        var controller = new CartController();
 
         var result = controller.AddItemToCart(userId, new AddCartItemRequest
         {
@@ -64,10 +63,10 @@ public class CartControllerTests
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void AddItemToCartReturnsBadRequestForNonpositiveQuantityWhenValidationIsEnabled(int quantity)
+    public void AddItemToCartReturnsBadRequestForNonpositiveQuantity(int quantity)
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController(userId);
+        var controller = new CartController();
 
         var result = controller.AddItemToCart(userId, new AddCartItemRequest
         {
@@ -79,49 +78,20 @@ public class CartControllerTests
     }
 
     [Fact]
-    public void AddItemToCartKeepsValidationScopedToTheConfiguredOwner()
+    public void AddItemToCartAcceptsValidFoodItemAndPositiveQuantity()
     {
-        var ownerUserId = Guid.NewGuid().ToString();
-        var controller = CreateController(ownerUserId);
-
-        var result = controller.AddItemToCart(Guid.NewGuid().ToString(), new AddCartItemRequest
-        {
-            FoodItemId = 999,
-            Quantity = 0
-        });
-
-        Assert.IsType<OkObjectResult>(result.Result);
-    }
-
-    [Fact]
-    public void AddItemToCartPreservesExistingBehaviorWhenValidationIsDisabled()
-    {
-        var controller = CreateController(validationEnabled: false);
         var userId = Guid.NewGuid().ToString();
-
+        var controller = new CartController();
         var result = controller.AddItemToCart(userId, new AddCartItemRequest
         {
-            FoodItemId = 999,
-            Quantity = 0
+            FoodItemId = 1,
+            Quantity = 2
         });
 
         Assert.IsType<OkObjectResult>(result.Result);
-        var cart = GetCart(result);
-        Assert.Equal(0, Assert.Single(cart.Items).Quantity);
-        Assert.Equal(0, cart.Items[0].FoodItem.Id);
-    }
-
-    private static CartController CreateController(string? ownerUserId = null, bool validationEnabled = true)
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["CartValidation:RejectInvalidItems"] = validationEnabled.ToString(),
-                ["CartValidation:OwnerUserId"] = ownerUserId ?? string.Empty
-            })
-            .Build();
-
-        return new CartController(configuration);
+        var item = Assert.Single(GetCart(result).Items);
+        Assert.Equal(1, item.FoodItemId);
+        Assert.Equal(2, item.Quantity);
     }
 
     private static Cart GetCart(ActionResult<Cart> result)
