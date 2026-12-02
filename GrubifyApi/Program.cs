@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.HttpOverrides;
+using GrubifyApi.Configuration;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
+builder.Services.Configure<CartFeatureFlags>(builder.Configuration.GetSection("FeatureFlags"));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 

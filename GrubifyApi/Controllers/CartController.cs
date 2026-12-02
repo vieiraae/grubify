@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using GrubifyApi.Configuration;
 using GrubifyApi.Models;
 
 namespace GrubifyApi.Controllers
@@ -7,6 +9,13 @@ namespace GrubifyApi.Controllers
     [Route("api/[controller]")]
     public class CartController : ControllerBase
     {
+        private readonly CartFeatureFlags _featureFlags;
+
+        public CartController(IOptions<CartFeatureFlags> featureFlags)
+        {
+            _featureFlags = featureFlags.Value;
+        }
+
         // In-memory cart storage (in production, use database)
         private static readonly Dictionary<string, Cart> UserCarts = new();
 
@@ -77,6 +86,11 @@ namespace GrubifyApi.Controllers
             if (item == null)
             {
                 return NotFound("Item not found in cart");
+            }
+
+            if (_featureFlags.RejectNonpositiveCartItemUpdates && request.Quantity < 1)
+            {
+                return BadRequest("Quantity must be at least 1.");
             }
 
             item.Quantity = request.Quantity;
