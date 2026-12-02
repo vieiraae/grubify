@@ -34,9 +34,9 @@ namespace GrubifyApi.Controllers
             Console.WriteLine($"OrdersController initialized with version: {version}");
         }
 
-        private async Task<PaymentResult> ProcessPaymentAsync(PlaceOrderRequest request)
+        private async Task<PaymentResult> ProcessPaymentAsync(string paymentMethod, decimal amount)
         {
-            if (request.PaymentMethod == "grubify-pay")
+            if (paymentMethod == "grubify-pay")
             {
                 var gatewayUrl = GetGrubifyPayGatewayUrl();
 
@@ -73,10 +73,9 @@ namespace GrubifyApi.Controllers
 
                 try
                 {
-                    var amount = request.Items.Sum(item => item.FoodItem.Price * item.Quantity);
                     using var response = await _httpClient.PostAsJsonAsync(gatewayUri, new
                     {
-                        paymentMethod = request.PaymentMethod,
+                        paymentMethod,
                         amount
                     });
 
@@ -175,7 +174,39 @@ namespace GrubifyApi.Controllers
             }
 
             // Process payment through gateway
-            var paymentResult = await ProcessPaymentAsync(request);
+            if (request.Items is null)
+            {
+                return BadRequest("Order items are required");
+            }
+
+            var pricedItems = new List<CartItem>(request.Items.Count);
+            foreach (var requestedItem in request.Items)
+            {
+                if (requestedItem.Quantity < 1)
+                {
+                    return BadRequest("Quantity must be at least 1.");
+                }
+
+                var foodItem = FoodItemsController.FoodItems
+                    .FirstOrDefault(item => item.Id == requestedItem.FoodItemId);
+                if (foodItem == null)
+                {
+                    return BadRequest("Food item not found.");
+                }
+
+                pricedItems.Add(new CartItem
+                {
+                    Id = requestedItem.Id,
+                    FoodItemId = foodItem.Id,
+                    FoodItem = foodItem,
+                    Quantity = requestedItem.Quantity,
+                    SpecialInstructions = requestedItem.SpecialInstructions
+                });
+            }
+
+            var cart = new Cart { Items = pricedItems };
+            var total = decimal.Round(cart.Total, 2, MidpointRounding.AwayFromZero);
+            var paymentResult = await ProcessPaymentAsync(request.PaymentMethod, total);
             if (!paymentResult.Success)
             {
                 Console.WriteLine($"Payment processing failed in {(_isV2Version ? "v2" : "v1")} for payment method '{request.PaymentMethod}': {paymentResult.ErrorMessage}");
@@ -196,14 +227,11 @@ namespace GrubifyApi.Controllers
                 Id = NextOrderId++,
                 UserId = request.UserId,
                 RestaurantId = request.RestaurantId,
-                Items = request.Items.Select(item => new CartItem
-                {
-                    Id = item.Id,
-                    FoodItemId = item.FoodItemId,
-                    FoodItem = item.FoodItem,
-                    Quantity = item.Quantity,
-                    SpecialInstructions = item.SpecialInstructions
-                }).ToList(),
+                Items = pricedItems,
+                SubTotal = cart.SubTotal,
+                Tax = cart.Tax,
+                DeliveryFee = cart.DeliveryFee,
+                Total = total,
                 Status = OrderStatus.Placed,
                 OrderDate = DateTime.UtcNow,
                 DeliveryAddress = request.DeliveryAddress,

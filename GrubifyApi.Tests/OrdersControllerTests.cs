@@ -28,7 +28,8 @@ public class OrdersControllerTests
                 [
                     new CartItem
                     {
-                        FoodItem = new FoodItem { Price = 12.50m },
+                        FoodItemId = 1,
+                        FoodItem = new FoodItem { Id = 1, Price = 0.01m },
                         Quantity = 2
                     }
                 ]
@@ -37,8 +38,13 @@ public class OrdersControllerTests
             var createdResponse = Assert.IsType<CreatedAtActionResult>(result.Result);
             var createdOrder = Assert.IsType<Order>(createdResponse.Value);
             Assert.Equal("card", createdOrder.PaymentMethod);
+            Assert.Equal(33.98m, createdOrder.SubTotal);
+            Assert.Equal(2.7184m, createdOrder.Tax);
+            Assert.Equal(2.99m, createdOrder.DeliveryFee);
+            Assert.Equal(39.69m, createdOrder.Total);
+            Assert.Equal(16.99m, createdOrder.Items.Single().FoodItem.Price);
             Assert.Equal("https://payment-gateway-prod.grubify.com/v2/process", handler.RequestUri?.ToString());
-            Assert.Contains("\"amount\":25", handler.RequestBody);
+            Assert.Contains("\"amount\":39.69", handler.RequestBody);
         }
         finally
         {
