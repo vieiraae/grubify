@@ -1,8 +1,6 @@
 using GrubifyApi.Controllers;
-using GrubifyApi.Configuration;
 using GrubifyApi.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace GrubifyApi.Tests;
@@ -13,7 +11,7 @@ public class CartControllerTests
     public void AddItemAfterRemovalKeepsIdsUniqueAndTargetsTheReturnedItem()
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController();
+        var controller = new CartController();
         var firstItem = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
         {
             FoodItemId = 1,
@@ -51,7 +49,7 @@ public class CartControllerTests
     public void AddItemToCartReturnsBadRequestForUnknownFoodItem()
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController();
+        var controller = new CartController();
 
         var result = controller.AddItemToCart(userId, new AddCartItemRequest
         {
@@ -68,7 +66,7 @@ public class CartControllerTests
     public void AddItemToCartReturnsBadRequestForNonpositiveQuantity(int quantity)
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController();
+        var controller = new CartController();
 
         var result = controller.AddItemToCart(userId, new AddCartItemRequest
         {
@@ -83,7 +81,7 @@ public class CartControllerTests
     public void AddItemToCartAcceptsValidFoodItemAndPositiveQuantity()
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController();
+        var controller = new CartController();
         var result = controller.AddItemToCart(userId, new AddCartItemRequest
         {
             FoodItemId = 1,
@@ -102,7 +100,7 @@ public class CartControllerTests
     public void UpdateCartItemRejectsNonpositiveQuantityWithoutChangingCart(int quantity)
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController(rejectNonpositiveUpdates: true);
+        var controller = new CartController();
         var item = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
         {
             FoodItemId = 1,
@@ -119,10 +117,10 @@ public class CartControllerTests
     }
 
     [Fact]
-    public void UpdateCartItemAcceptsPositiveQuantityWhenValidationIsEnabled()
+    public void UpdateCartItemAcceptsPositiveQuantity()
     {
         var userId = Guid.NewGuid().ToString();
-        var controller = CreateController(rejectNonpositiveUpdates: true);
+        var controller = new CartController();
         var item = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
         {
             FoodItemId = 1,
@@ -135,33 +133,6 @@ public class CartControllerTests
         });
 
         Assert.Equal(5, GetCart(result).Items.Single().Quantity);
-    }
-
-    [Fact]
-    public void UpdateCartItemKeepsPreviousBehaviorWhenValidationFlagIsDisabled()
-    {
-        var userId = Guid.NewGuid().ToString();
-        var controller = CreateController();
-        var item = GetCart(controller.AddItemToCart(userId, new AddCartItemRequest
-        {
-            FoodItemId = 1,
-            Quantity = 2
-        })).Items.Single();
-
-        var result = controller.UpdateCartItem(userId, item.Id, new UpdateCartItemRequest
-        {
-            Quantity = 0
-        });
-
-        Assert.Equal(0, GetCart(result).Items.Single().Quantity);
-    }
-
-    private static CartController CreateController(bool rejectNonpositiveUpdates = false)
-    {
-        return new CartController(Options.Create(new CartFeatureFlags
-        {
-            RejectNonpositiveCartItemUpdates = rejectNonpositiveUpdates
-        }));
     }
 
     private static Cart GetCart(ActionResult<Cart> result)

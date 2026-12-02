@@ -42,9 +42,9 @@ Docker is **not** required on your machine. Both services are configured with `d
 
 The light/dark theme toggle is controlled by `REACT_APP_THEME_TOGGLE_ENABLED` and is disabled by default. Enable `themeToggleEnabled` only in the owner's preview deployment. The success signal is that the owner can switch the page palette between light and dark modes.
 
-### Cart item quantity validation preview
+### Cart item quantity validation
 
-The API rejects nonpositive quantities on cart item updates when `FeatureFlags:RejectNonpositiveCartItemUpdates` is enabled. It defaults to `false` to preserve current behavior; enable it only in the owner's preview deployment with `FeatureFlags__RejectNonpositiveCartItemUpdates=true`. The success signal is that updates with quantity `0` or less return HTTP 400 without changing the cart, while positive quantities still update it.
+The API rejects nonpositive quantities on cart item updates. Updates with quantity `0` or less return HTTP 400 without changing the cart, while positive quantities still update it.
 
 ### 1. Prerequisites Check
 Before starting, run our prerequisites check script:
