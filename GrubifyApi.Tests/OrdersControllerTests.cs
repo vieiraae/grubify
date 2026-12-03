@@ -194,6 +194,109 @@ public class OrdersControllerTests
     }
 
     [Fact]
+    public async Task PlaceOrder_AllowsGrubifyPay_WhenGatewayConfirmsPayment()
+    {
+        var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
+        const string gatewayUrl = "https://payments.example.com/v2/grubify-pay";
+
+        try
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", "v2");
+            var handler = new StubPaymentGatewayHandler(HttpStatusCode.OK, """{"success":true}""");
+            var controller = CreateController(
+                enableGrubifyPayPayments: true,
+                handler: handler,
+                grubifyPayUrl: gatewayUrl);
+            var result = await controller.PlaceOrder(new PlaceOrderRequest
+            {
+                UserId = "grubify-pay-confirmed",
+                RestaurantId = 1,
+                PaymentMethod = "grubify-pay",
+                Items = [new CartItem { FoodItemId = 1, Quantity = 2 }]
+            });
+
+            var createdResponse = Assert.IsType<CreatedAtActionResult>(result.Result);
+            var createdOrder = Assert.IsType<Order>(createdResponse.Value);
+            Assert.Equal("grubify-pay", createdOrder.PaymentMethod);
+            Assert.Equal(gatewayUrl, handler.RequestUri?.ToString());
+            Assert.Contains("\"amount\":39.69", handler.RequestBody);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", previousApiVersion);
+        }
+    }
+
+    [Fact]
+    public async Task PlaceOrder_ReturnsPaymentError_WhenGrubifyPayIsDeclined()
+    {
+        var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
+        const string gatewayUrl = "https://payments.example.com/v2/grubify-pay";
+
+        try
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", "v2");
+            var handler = new StubPaymentGatewayHandler(HttpStatusCode.OK, """{"success":false}""");
+            var controller = CreateController(
+                enableGrubifyPayPayments: true,
+                handler: handler,
+                grubifyPayUrl: gatewayUrl);
+            var result = await controller.PlaceOrder(new PlaceOrderRequest
+            {
+                UserId = "grubify-pay-declined",
+                RestaurantId = 1,
+                PaymentMethod = "grubify-pay",
+                Items = [new CartItem { FoodItemId = 1, Quantity = 1 }]
+            });
+
+            var errorResponse = Assert.IsType<ObjectResult>(result.Result);
+            Assert.Equal(500, errorResponse.StatusCode);
+            Assert.Equal("PAYMENT_ERROR", errorResponse.Value?.GetType().GetProperty("code")?.GetValue(errorResponse.Value));
+            Assert.Equal(gatewayUrl, handler.RequestUri?.ToString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", previousApiVersion);
+        }
+    }
+
+    [Fact]
+    public async Task PlaceOrder_ReturnsPaymentError_WhenGrubifyPayGatewayRequestFails()
+    {
+        var previousApiVersion = Environment.GetEnvironmentVariable("API_VERSION");
+        const string gatewayUrl = "https://payments.example.com/v2/grubify-pay";
+
+        try
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", "v2");
+            var handler = new StubPaymentGatewayHandler(
+                HttpStatusCode.OK,
+                """{"success":true}""",
+                new HttpRequestException("Gateway unavailable"));
+            var controller = CreateController(
+                enableGrubifyPayPayments: true,
+                handler: handler,
+                grubifyPayUrl: gatewayUrl);
+            var result = await controller.PlaceOrder(new PlaceOrderRequest
+            {
+                UserId = "grubify-pay-request-failed",
+                RestaurantId = 1,
+                PaymentMethod = "grubify-pay",
+                Items = [new CartItem { FoodItemId = 1, Quantity = 1 }]
+            });
+
+            var errorResponse = Assert.IsType<ObjectResult>(result.Result);
+            Assert.Equal(500, errorResponse.StatusCode);
+            Assert.Equal("PAYMENT_ERROR", errorResponse.Value?.GetType().GetProperty("code")?.GetValue(errorResponse.Value));
+            Assert.Equal(gatewayUrl, handler.RequestUri?.ToString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_VERSION", previousApiVersion);
+        }
+    }
+
+    [Fact]
     public async Task PlaceOrder_PersistsCustomerPhoneInCreatedAndRetrievedOrder()
     {
         const string customerPhone = "+1-555-0100";
@@ -273,14 +376,18 @@ public class OrdersControllerTests
     private static OrdersController CreateController(
         bool enableV2Payments = false,
         StubPaymentGatewayHandler? handler = null,
-        bool requireNonEmptyOrderItems = false)
+        bool requireNonEmptyOrderItems = false,
+        bool enableGrubifyPayPayments = false,
+        string grubifyPayUrl = "https://payment-gateway-prod.grubify.com/v2/grubify-pay")
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["FeatureFlags:EnableV2StandardPayments"] = enableV2Payments.ToString(),
+                ["FeatureFlags:EnableGrubifyPayPayments"] = enableGrubifyPayPayments.ToString(),
                 ["FeatureFlags:RequireNonEmptyOrderItems"] = requireNonEmptyOrderItems.ToString(),
-                ["PaymentGateway:V2Url"] = "https://payment-gateway-prod.grubify.com/v2/process"
+                ["PaymentGateway:V2Url"] = "https://payment-gateway-prod.grubify.com/v2/process",
+                ["PaymentGateway:GrubifyPayUrl"] = grubifyPayUrl
             })
             .Build();
 
@@ -295,7 +402,10 @@ public class OrdersControllerTests
         public HttpClient CreateClient(string name) => _client;
     }
 
-    private sealed class StubPaymentGatewayHandler(HttpStatusCode statusCode, string responseBody) : HttpMessageHandler
+    private sealed class StubPaymentGatewayHandler(
+        HttpStatusCode statusCode,
+        string responseBody,
+        Exception? exception = null) : HttpMessageHandler
     {
         public Uri? RequestUri { get; private set; }
         public string? RequestBody { get; private set; }
@@ -306,6 +416,11 @@ public class OrdersControllerTests
         {
             RequestUri = request.RequestUri;
             RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            if (exception is not null)
+            {
+                throw exception;
+            }
+
             return new HttpResponseMessage(statusCode)
             {
                 Content = new StringContent(responseBody)
