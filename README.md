@@ -50,6 +50,8 @@ The API rejects nonpositive quantities on cart item updates. Updates with quanti
 
 V2 standard payment processing is controlled by `FeatureFlags:EnableV2StandardPayments` and is disabled by default. Enable it only in the owner's preview deployment. The production endpoint is configured by `PaymentGateway:V2Url`. The API recalculates item prices from its catalog and sends the checkout subtotal, tax, and delivery fee to the gateway. An order is created only after the gateway returns a successful HTTP response with `success: true`; declines, timeouts, and invalid responses continue to return `PAYMENT_ERROR`.
 
+Grubify Pay processing is controlled separately by `FeatureFlags:EnableGrubifyPayPayments` and is disabled by default. Enable it only in the owner's preview deployment, and configure its production HTTPS endpoint with `PaymentGateway:GrubifyPayUrl` (or `PaymentGateway__GrubifyPayUrl` as an environment variable). The API creates an order only after the gateway returns a successful HTTP response with `success: true`; declines, timeouts, and invalid responses continue to return `PAYMENT_ERROR`. The preview signal is that confirmed gateway responses create orders while declines and request failures do not.
+
 ### Non-empty order validation preview
 
 Empty-order rejection is controlled by `FeatureFlags:RequireNonEmptyOrderItems` for general validation, and V2 standard-payment preview also rejects empty orders whenever `FeatureFlags:EnableV2StandardPayments` is enabled. Both flags are disabled by default; enable V2 standard payments only in the owner's preview deployment. The signal is that an empty V2 order returns HTTP 400 without sending a payment request to the gateway.
@@ -117,7 +119,7 @@ These scenarios illustrate application failures triggered from the UI; the memor
 | Scenario | How to trigger | What happens |
 |---|---|---|
 | **Memory leak (fixed)** | Click **Hot Deals** in the top bar and leave the page open | The page refreshes deals every 3 seconds. Promo banners are now rendered once per deal and kept in a cache with one entry per deal, so repeated refreshes no longer grow retained memory. |
-| **Payment failures** | Add items to the cart, check out and choose **Grubify Pay** | Grubify Pay was shipped pointing at a staging payment gateway, so every order returns HTTP 500 (`PAYMENT_ERROR`). Other payment methods keep working. |
+| **Payment failures** | In the owner's Grubify Pay preview, have the configured gateway decline or time out | Checkout returns HTTP 500 (`PAYMENT_ERROR`) and does not create an order. Other payment methods keep working. |
 
 Within a few minutes of the 5xx errors, `alert-grubify-api-http-5xx` fires. The SRE Agent then picks up the incident, follows the runbook, finds the faulty code in the repository and creates a GitHub issue with the root cause, evidence and remediation. Follow the investigation at [sre.azure.com](https://sre.azure.com).
 

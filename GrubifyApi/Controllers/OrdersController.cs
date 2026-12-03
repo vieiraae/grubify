@@ -18,6 +18,7 @@ namespace GrubifyApi.Controllers
         // Version detection based on environment or Docker image tag
         private readonly bool _isV2Version;
         private readonly bool _enableV2StandardPayments;
+        private readonly bool _enableGrubifyPayPayments;
         private readonly bool _requireNonEmptyOrderItems;
         private readonly IConfiguration _configuration;
         private readonly HttpClient _httpClient;
@@ -32,6 +33,9 @@ namespace GrubifyApi.Controllers
             _isV2Version = version.ToLower() == "v2";
             _enableV2StandardPayments =
                 bool.TryParse(configuration["FeatureFlags:EnableV2StandardPayments"], out var enabled) && enabled;
+            _enableGrubifyPayPayments =
+                bool.TryParse(configuration["FeatureFlags:EnableGrubifyPayPayments"], out var enableGrubifyPay) &&
+                enableGrubifyPay;
             _requireNonEmptyOrderItems =
                 bool.TryParse(configuration["FeatureFlags:RequireNonEmptyOrderItems"], out var requireNonEmptyOrderItems) &&
                 requireNonEmptyOrderItems;
@@ -43,16 +47,85 @@ namespace GrubifyApi.Controllers
         {
             if (paymentMethod == "grubify-pay")
             {
-                var gatewayUrl = GetGrubifyPayGatewayUrl();
-
-                Console.WriteLine($"Grubify Pay: Attempting payment processing with gateway: {gatewayUrl}");
-
-                // Connection always fails: the internal staging gateway is not reachable from production
-                return new PaymentResult
+                if (!_enableGrubifyPayPayments)
                 {
-                    Success = false,
-                    ErrorMessage = "Connection to payment gateway timed out"
-                };
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Grubify Pay payments are disabled"
+                    };
+                }
+
+                var gatewayUrl = GetGrubifyPayGatewayUrl();
+                if (!Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri) ||
+                    gatewayUri.Scheme != Uri.UriSchemeHttps)
+                {
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Grubify Pay gateway URL is not configured"
+                    };
+                }
+
+                Console.WriteLine($"Grubify Pay: Attempting payment processing with gateway: {gatewayUri}");
+
+                try
+                {
+                    using var response = await _httpClient.PostAsJsonAsync(gatewayUri, new
+                    {
+                        paymentMethod,
+                        amount
+                    });
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return new PaymentResult
+                        {
+                            Success = false,
+                            ErrorMessage = $"Payment gateway returned HTTP {(int)response.StatusCode}"
+                        };
+                    }
+
+                    var gatewayResult = await response.Content.ReadFromJsonAsync<PaymentGatewayResponse>();
+                    if (gatewayResult?.Success != true)
+                    {
+                        return new PaymentResult
+                        {
+                            Success = false,
+                            ErrorMessage = "Payment gateway did not confirm payment"
+                        };
+                    }
+
+                    Console.WriteLine($"Grubify Pay: Payment confirmed by gateway: {gatewayUri}");
+                    return new PaymentResult { Success = true };
+                }
+                catch (HttpRequestException exception)
+                {
+                    Console.WriteLine($"Grubify Pay gateway request failed: {exception.Message}");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway request failed"
+                    };
+                }
+                catch (TaskCanceledException)
+                {
+                    Console.WriteLine("Grubify Pay gateway request timed out");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway request timed out"
+                    };
+                }
+                catch (JsonException exception)
+                {
+                    Console.WriteLine($"Grubify Pay gateway returned an invalid response: {exception.Message}");
+                    return new PaymentResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Payment gateway returned an invalid response"
+                    };
+                }
             }
 
             if (_isV2Version)
@@ -163,8 +236,7 @@ namespace GrubifyApi.Controllers
 
         private string GetGrubifyPayGatewayUrl()
         {
-            // Grubify Pay (new payment method) shipped pointing at the staging gateway instead of production
-            return "https://payment-gateway-staging.internal.com/v2/grubify-pay";
+            return _configuration["PaymentGateway:GrubifyPayUrl"] ?? string.Empty;
         }
 
         [HttpPost]
